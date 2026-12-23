@@ -120,6 +120,7 @@ body.pc .pills{flex-wrap:wrap;justify-content:center;overflow:visible}
 @media(max-width:600px){body{font-size:15px}.br{padding:8px 14px}.bh{padding:9px 14px;font-size:12px}.bk{margin:8px 0}nav button{font-size:13px;white-space:nowrap}.ln{margin:5px 8px}header h1{font-size:17px}}
 .lk2{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;color:#7c9cff}.mv{width:40px;min-height:40px;padding:0;flex:none}
 .lm small{flex-wrap:nowrap;align-items:flex-start}.lm small .dt{margin-top:4px}
+.ios input,.ios select,.ios textarea{font-size:16px!important}
 @media(prefers-reduced-motion:reduce){#sh>div{animation:none}}
 </style></head>
 <body>
@@ -395,7 +396,11 @@ function vSet(){
 /* ===== Import d'un relevé bancaire (lu localement) ===== */
 let IMP=null;
 const loadXLSX=()=>window.XLSX?Promise.resolve():new Promise((ok,ko)=>{const s=document.createElement('script');s.src='xlsx.full.min.js';s.onload=ok;s.onerror=()=>ko(new Error('Fichier xlsx.full.min.js introuvable dans le dossier de l\'appli'));document.head.appendChild(s)});
-const num=v=>{if(typeof v=='number')return v;if(v==null||v==='')return 0;const n=parseFloat(String(v).replace(/[\s\u00a0€]/g,'').replace(',','.'));return isNaN(n)?0:n};
+const num=v=>{if(typeof v=='number')return v;if(v==null||v==='')return 0;let s=String(v).trim();const neg=/^\(.*\)$/.test(s)||/^-/.test(s)||/-$/.test(s);s=s.replace(/[^\d.,]/g,'');
+  const c=s.lastIndexOf(','),d=s.lastIndexOf('.');
+  if(c>=0&&d>=0)s=c>d?s.replace(/\./g,'').replace(',','.'):s.replace(/,/g,'');
+  else if(c>=0)s=((s.match(/,/g)||[]).length>1||/,\d{3}$/.test(s))?s.replace(/,/g,''):s.replace(',','.');
+  const n=parseFloat(s);return isNaN(n)?0:(neg?-Math.abs(n):n)};
 const ymd=v=>{if(v instanceof Date){const x=new Date(v.getTime()+12*36e5);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')}const s=String(v||'').trim();let m=s.match(/^(\d{2})\/(\d{2})\/(\d{4})/);if(m)return m[3]+'-'+m[2]+'-'+m[1];m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[0]:''};
 const impKey=l=>impKey2(l.toUpperCase().replace(/\bCARTE\b.*$/,' ').replace(/\b\d+\s+PAIEMENTS?\b/g,' ').replace(/\S*\d\S*/g,' ').replace(/[^A-ZÀ-Ý' &.-]/g,' ').replace(/\s+/g,' ').trim().split(' '));
 // virements et prélèvements : on garde le nom complet ; commerçants : 3 mots triés (même clé quel que soit l'ordre)
@@ -535,5 +540,6 @@ async function resetAll(){
   await snapNow();P=newProfile();S={tab:'dash',ym:nowYM(),acc:null};await save();render();toast('Nouveau budget prêt');
 }
 
+if(/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform=='MacIntel'&&navigator.maxTouchPoints>1))document.documentElement.classList.add('ios');
 load().then(()=>{if(S.ym<P.start)S.ym=P.start;render();if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})});
 </script></body></html>
