@@ -121,6 +121,10 @@ body.pc .pills{flex-wrap:wrap;justify-content:center;overflow:visible}
 .lk2{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;color:#7c9cff}.mv{width:40px;min-height:40px;padding:0;flex:none}
 .lm small{flex-wrap:nowrap;align-items:flex-start}.lm small .dt{margin-top:4px}
 .ios input,.ios select,.ios textarea{font-size:16px!important}
+#wz{position:fixed;inset:0;z-index:30;background:var(--bg);overflow:auto;padding:calc(20px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom))}.wzc{max-width:480px;margin:auto}
+.dots{display:flex;gap:6px;margin-bottom:18px}.dots i{flex:1;height:4px;border-radius:2px;background:#2a3040}.dots i.on{background:var(--ac)}
+#lock{position:fixed;inset:0;background:var(--bg);z-index:50;display:flex;align-items:center;justify-content:center;padding:20px}.lk{width:100%;max-width:340px;display:flex;flex-direction:column;gap:10px;text-align:center}
+.lnk{background:none;color:#7c9cff;width:100%;margin-top:8px}
 @media(prefers-reduced-motion:reduce){#sh>div{animation:none}}
 </style></head>
 <body>
@@ -135,6 +139,7 @@ body.pc .pills{flex-wrap:wrap;justify-content:center;overflow:visible}
 <script>
 /* ===== Données ===== */
 const COLORS=['#5fd3b0','#e8b84a','#6ea8ff','#ff7a6b','#c28aff','#f08fc0','#9ad65f','#ffa24d'];
+const APP_VERSION='1.1 · 23/12/2026';
 const CATCOL=['#9ad65f','#ff7a3d','#3aa0ff','#e0457b','#8a6cf0','#25c2d6','#f5c542','#a57ee0'];
 const CURS={EUR:'Euro (€)',USD:'Dollar US ($)',GBP:'Livre (£)',CHF:'Franc suisse (CHF)',CAD:'Dollar canadien ($ CA)',AUD:'Dollar australien (A$)',MAD:'Dirham marocain (MAD)',XOF:'Franc CFA (XOF)'};
 const nowYM=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
@@ -184,7 +189,7 @@ const exportJSON=async()=>{
   try{if(navigator.canShare?.({files:[f]})){await navigator.share({files:[f],title:'Sauvegarde Mon Budget'});localStorage.kitExp=Date.now();return}}catch(e){if(e.name=='AbortError')return}
   const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();localStorage.kitExp=Date.now();toast('Sauvegarde téléchargée');
 };
-function importJSON(inp){const f=inp.files[0];if(!f)return;f.text().then(t=>{try{const d=JSON.parse(t);if(!d.accounts||!d.ops)throw 0;if(!confirm('Remplacer toutes les données actuelles par ce fichier ?'))return;snapNow();P=d;P.fixes=P.fixes||[];P.rules=P.rules||[];P.accounts.forEach(a=>a.cur=a.cur||P.cur);S.ym=nowYM()<P.start?P.start:nowYM();S.acc=null;S.ry=0;save();closeSh();render();toast('Données importées')}catch(e){toast('Fichier non valide')}})}
+function importJSON(inp){const f=inp.files[0];if(!f)return;f.text().then(t=>{try{const d=JSON.parse(t);if(!d.accounts||!d.ops)throw 0;if(!confirm('Remplacer toutes les données actuelles par ce fichier ?'))return;snapNow();P=d;P.fixes=P.fixes||[];P.rules=P.rules||[];P.accounts.forEach(a=>a.cur=a.cur||P.cur);S.ym=nowYM()<P.start?P.start:nowYM();S.acc=null;S.ry=0;save();closeSh();$('#wz')?.remove();render();toast('Données importées')}catch(e){toast('Fichier non valide')}})}
 async function restoreSnap(t){const r=await tx('snap','readonly',s=>s.get(t));if(r&&confirm('Revenir à cet instantané ? Les données actuelles seront remplacées.')){P=JSON.parse(r.d);await save();closeSh();render();toast('Instantané restauré')}}
 
 /* ===== Interface ===== */
@@ -391,7 +396,8 @@ function vSet(){
   <div class="row"><button class="pri" style="flex:1" onclick="exportJSON()">Exporter / partager</button><button style="flex:1" onclick="openSh('<h2 style=margin-top:0>Importer</h2><input type=file accept=.json onchange=importJSON(this)>')">Importer</button></div>
   <button style="width:100%" onclick="snapSheet()">Instantanés automatiques</button>
   <small style="display:block;color:var(--mu);margin-top:6px">Les instantanés restent dans ce navigateur : ils ne protègent pas d'un effacement des données du site. L'export, si.</small>
-  <h2>Installer l'application</h2>${instHTML()}<h2>Relevé bancaire</h2><button class="vio" style="width:100%" onclick="impSheet()">Importer un relevé (xlsx / csv)</button><small style="display:block;color:var(--mu);margin-top:6px">Le fichier est lu sur cet appareil, rien n'est envoyé sur internet.</small><h2>Nouveau budget</h2><button class="dng" style="width:100%" onclick="resetAll()">Repartir de zéro (tout effacer)</button><small style="display:block;color:var(--mu);margin-top:6px">Efface comptes, catégories et opérations. Un export est proposé avant, et un instantané reste disponible pour revenir en arrière.</small>`;
+  <h2>Verrouillage</h2>${localStorage.kitPin?'<div class="row"><button style="flex:1" onclick="setPin()">Changer le code</button><button class="dng" style="flex:1" onclick="offPin()">Désactiver</button></div><small style="display:block;color:var(--mu)">Le code est demandé à l\'ouverture et après une minute d\'absence. Il reste sur cet appareil.</small>':'<button style="width:100%" onclick="setPin()">Activer un code PIN</button><small style="display:block;color:var(--mu);margin-top:6px">Facultatif. Le code reste sur cet appareil, personne ne peut le retrouver : s\'il est oublié, il faut réimporter une sauvegarde.</small>'}
+  <h2>Installer l'application</h2>${instHTML()}<h2>Relevé bancaire</h2><button class="vio" style="width:100%" onclick="impSheet()">Importer un relevé (xlsx / csv)</button><small style="display:block;color:var(--mu);margin-top:6px">Le fichier est lu sur cet appareil, rien n'est envoyé sur internet.</small><h2>Nouveau budget</h2><button class="dng" style="width:100%" onclick="resetAll()">Repartir de zéro (tout effacer)</button><small style="display:block;color:var(--mu);margin-top:6px">Efface comptes, catégories et opérations. Un export est proposé avant, et un instantané reste disponible pour revenir en arrière.</small><small style="display:block;color:var(--mu);text-align:center;margin-top:18px">Mon Budget · version ${APP_VERSION}</small>`;
 }
 /* ===== Import d'un relevé bancaire (lu localement) ===== */
 let IMP=null;
@@ -401,7 +407,10 @@ const num=v=>{if(typeof v=='number')return v;if(v==null||v==='')return 0;let s=S
   if(c>=0&&d>=0)s=c>d?s.replace(/\./g,'').replace(',','.'):s.replace(/,/g,'');
   else if(c>=0)s=((s.match(/,/g)||[]).length>1||/,\d{3}$/.test(s))?s.replace(/,/g,''):s.replace(',','.');
   const n=parseFloat(s);return isNaN(n)?0:(neg?-Math.abs(n):n)};
-const ymd=v=>{if(v instanceof Date){const x=new Date(v.getTime()+12*36e5);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')}const s=String(v||'').trim();let m=s.match(/^(\d{2})\/(\d{2})\/(\d{4})/);if(m)return m[3]+'-'+m[2]+'-'+m[1];m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[0]:''};
+const ymd=(v,f)=>{if(v instanceof Date){const x=new Date(v.getTime()+12*36e5);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0')}
+  const s=String(v==null?'':v).trim();let m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return m[0];
+  m=s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})\b/);if(!m)return'';let d=m[1],mo=m[2];if(f=='mdy'){d=m[2];mo=m[1]}
+  if(+mo>12||+d>31||!+mo||!+d)return'';return (m[3].length==2?'20'+m[3]:m[3])+'-'+mo.padStart(2,'0')+'-'+d.padStart(2,'0')};
 const impKey=l=>impKey2(l.toUpperCase().replace(/\bCARTE\b.*$/,' ').replace(/\b\d+\s+PAIEMENTS?\b/g,' ').replace(/\S*\d\S*/g,' ').replace(/[^A-ZÀ-Ý' &.-]/g,' ').replace(/\s+/g,' ').trim().split(' '));
 // virements et prélèvements : on garde le nom complet ; commerçants : 3 mots triés (même clé quel que soit l'ordre)
 const impKey2=w=>!w[0]?'DIVERS':/^(VIR|PRLV)/.test(w[0])?w.slice(0,5).join(' '):w.slice(0,3).sort().join(' ');
@@ -420,18 +429,52 @@ function impLines(rows){
 }
 function csvRows(t){const s=t.slice(0,3000),d=[';','\t',','].map(c=>[c,s.split(c).length]).sort((a,b)=>b[1]-a[1])[0][0];
   return t.split(/\r?\n/).filter(x=>x.trim()).map(l=>{const o=[];let c='',q=false;for(const ch of l){if(ch=='"')q=!q;else if(ch==d&&!q){o.push(c);c=''}else c+=ch}o.push(c);return o})}
+function impLinesMap(rows,mp){
+  const L=[];rows.slice(mp.h?1:0).forEach(r=>{if(!r)return;const d=ymd(r[mp.d],mp.f);if(!d)return;
+    const a=mp.m>=0?num(r[mp.m]):num(r[mp.cr])+(num(r[mp.db])>0?-num(r[mp.db]):num(r[mp.db]));
+    if(a)L.push({d,label:String(r[mp.l]==null?'':r[mp.l]).trim(),amt:Math.round(a*100)/100})});
+  return L.length?{L,bal:null}:null}
+function impGuess(rows){
+  const sm=rows.slice(0,40),n=Math.max(...sm.map(r=>r.length)),st=[];
+  for(let c=0;c<n;c++){let d=0,m=0,t=0,len=0,tot=0;sm.forEach(r=>{const v=r[c];if(v===null||v===undefined||v==='')return;tot++;
+    if(ymd(v))d++;else if(typeof v=='number'||/^[\s(-]*[$€£]?\s*\d[\d\s.,]*\)?-?$/.test(String(v)))m++;else{t++;len+=String(v).length}});
+    st.push({d:d/(tot||1),m:m/(tot||1),t:t/(tot||1),len})}
+  const dc=st.findIndex(s=>s.d>.6),mc=st.findIndex((s,i)=>i!=dc&&s.m>.6);let lc=-1,best=0;
+  st.forEach((s,i)=>{if(i!=dc&&i!=mc&&s.t>.5&&s.len>best){best=s.len;lc=i}});
+  return{d:dc,m:mc,l:lc,db:-1,cr:-1,h:dc<0||!ymd(rows[0][dc]),f:'dmy'}}
+function impMap(){
+  const rows=IMP.rows.filter(r=>r&&r.some(c=>c!==null&&c!==''));IMP.rows=rows;
+  const n=Math.max(...rows.slice(0,30).map(r=>r.length)),g=IMP.g||(IMP.g=impGuess(rows)),L=Array.from({length:n},(_,i)=>String.fromCharCode(65+i));
+  const sel=(id,v)=>`<select id="${id}"><option value="-1">—</option>${L.map((c,i)=>`<option value="${i}" ${i==v?'selected':''}>${c}</option>`).join('')}</select>`;
+  openSh(`<h2 class="mt">Quelles colonnes ?</h2><small style="color:var(--mu)">Ce fichier n'a pas été reconnu tout seul. Indique le rôle de chaque colonne : ce choix sera retenu pour ce compte.</small>
+  <div class="tw"><table class="rt c-div"><thead><tr>${L.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>${rows.slice(0,6).map(r=>`<tr>${L.map((c,i)=>`<td>${esc(String(r[i]instanceof Date?ymd(r[i]):(r[i]==null?'':r[i])).slice(0,22))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+  <div class="g2"><div><label>Date</label>${sel('m_d',g.d)}</div><div><label>Libellé</label>${sel('m_l',g.l)}</div></div>
+  <label>Montant (une seule colonne, avec le signe)</label>${sel('m_m',g.m)}
+  <div class="g2"><div><label>… ou Débit</label>${sel('m_db',g.db)}</div><div><label>… et Crédit</label>${sel('m_cr',g.cr)}</div></div>
+  <label>Format des dates</label><select id="m_f"><option value="dmy">JJ/MM/AAAA</option><option value="mdy">MM/JJ/AAAA</option></select>
+  <label class="chk" style="margin-top:12px"><input type="checkbox" id="m_h" ${g.h?'checked':''}> La première ligne est un en-tête</label>
+  <div class="row" style="margin-top:16px"><button onclick="closeSh()" style="flex:1">Annuler</button><button class="vio" style="flex:1" onclick="impMapGo()">Analyser</button></div>`);
+}
+function impMapGo(){
+  const mp={d:+$('#m_d').value,l:+$('#m_l').value,m:+$('#m_m').value,db:+$('#m_db').value,cr:+$('#m_cr').value,h:$('#m_h').checked,f:$('#m_f').value};
+  if(mp.d<0)return toast('Choisis la colonne de la date');
+  if(mp.m<0&&mp.db<0&&mp.cr<0)return toast('Choisis la colonne du montant (ou débit et crédit)');
+  const res=impLinesMap(IMP.rows,mp);if(!res)return toast('Aucune ligne lisible avec ces colonnes');
+  P.maps=P.maps||{};P.maps[IMP.aid]=mp;save();IMP={aid:IMP.aid,L:res.L,bal:null};impPrepare();impPreview();
+}
 function impSheet(){
   if(!P.accounts.length)return toast('Crée d\'abord un compte');
-  openSh(`<h2 class="mt">Importer un relevé bancaire</h2><label>Compte concerné</label><select id="i_a">${P.accounts.map(a=>`<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select><label>Fichier (.xlsx ou .csv)</label><input id="i_f" type="file" accept=".xlsx,.xls,.csv,.txt"><small style="color:var(--mu)">Colonnes attendues : Date, Libellé, Débit/Crédit ou Montant. Rien n'est envoyé sur internet.</small><div class="row" style="margin-top:16px"><button onclick="closeSh()" style="flex:1">Annuler</button><button class="vio" style="flex:1" onclick="impRead()">Analyser</button></div>`);
+  openSh(`<h2 class="mt">Importer un relevé bancaire</h2><label>Compte concerné</label><select id="i_a">${P.accounts.map(a=>`<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select><label>Fichier (.xlsx ou .csv)</label><input id="i_f" type="file" accept=".xlsx,.xls,.csv,.txt"><small style="color:var(--mu)">Si les colonnes ne sont pas reconnues, l'appli te les demandera. Rien n'est envoyé sur internet.</small><div class="row" style="margin-top:16px"><button onclick="closeSh()" style="flex:1">Annuler</button><button class="vio" style="flex:1" onclick="impRead()">Analyser</button></div>`);
 }
 async function impRead(){
   const f=$('#i_f').files[0];if(!f)return toast('Choisis un fichier');const aid=$('#i_a').value;
   try{
-    const buf=await f.arrayBuffer();let res=null;
+    const buf=await f.arrayBuffer();let res=null,rows=null;
     if(/\.xlsx?$/i.test(f.name)){await loadXLSX();const wb=XLSX.read(buf,{type:'array',cellDates:true});
-      for(const n of wb.SheetNames){res=impLines(XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:null}));if(res)break}}
-    else{let t;try{t=new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch(e){t=new TextDecoder('windows-1252').decode(buf)}res=impLines(csvRows(t))}
-    if(!res)return toast('Colonnes introuvables (Date, Libellé, Débit/Crédit ou Montant)');
+      for(const n of wb.SheetNames){const r=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:null});rows=rows||r;res=impLines(r);if(res){rows=r;break}}}
+    else{let t;try{t=new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch(e){t=new TextDecoder('windows-1252').decode(buf)}rows=csvRows(t);res=impLines(rows)}
+    if(!res&&P.maps&&P.maps[aid])res=impLinesMap(rows,P.maps[aid]);
+    if(!res){IMP={aid,rows};return impMap()}
     IMP={aid,L:res.L,bal:res.bal};impPrepare();impPreview();
   }catch(e){toast('Lecture impossible : '+e.message)}
 }
@@ -491,6 +534,74 @@ function instHTML(){
   return '<div class="item" style="display:block;line-height:1.5">Sur Android : menu ⋮ de Chrome, puis <b>« Installer l\'application »</b>. Si l\'option n\'apparaît pas, l\'adresse de la page doit commencer par https.</div>';
 }
 async function doInstall(){DEFI.prompt();await DEFI.userChoice;DEFI=null;render()}
+/* ===== Assistant de démarrage ===== */
+let W=null;
+const PRESET={in:['Salaire','Autres revenus'],fix:['Loyer / prêt','Assurances','Énergie','Internet / téléphone','Abonnements','Frais bancaires'],div:['Courses','Restaurant','Transport','Santé','Loisirs','Vêtements','Cadeaux','Maison']};
+const PRE_ON=['Salaire','Loyer / prêt','Assurances','Énergie','Internet / téléphone','Courses','Restaurant','Transport','Santé','Loisirs'];
+function wizard(n){
+  if(!W)W={cur:P.cur,start:nowYM(),acc:[],pick:new Set(PRE_ON)};
+  let el=$('#wz');if(!el){el=document.createElement('div');el.id='wz';document.body.appendChild(el)}
+  const cu=s=>Object.entries(CURS).map(([k,v])=>`<option value="${k}" ${s==k?'selected':''}>${v}</option>`).join(''),hasC=W.acc.some(a=>a.type!='epargne');let b='';
+  if(n==1)b=`<h2 class="mt">Bienvenue</h2><p style="color:var(--mu);margin:0 0 8px">Ton budget reste sur cet appareil : rien n'est envoyé sur internet. Quelques questions pour le préparer.</p>
+    <label>Devise par défaut</label><select id="w_c">${cu(W.cur)}</select>
+    <label>Premier mois du budget</label><input id="w_s" type="month" value="${W.start}">
+    <small style="color:var(--mu)">Les soldes de départ saisis ensuite sont ceux du début de ce mois.</small>
+    <div class="row" style="margin-top:20px"><button class="vio" style="flex:1" onclick="wzNext(1)">Continuer</button></div>`;
+  if(n==2)b=`<h2 class="mt">Tes comptes</h2>${W.acc.map((a,i)=>`<div class="item"><div class="g">${esc(a.name)}<br><small style="color:var(--mu)">${a.type=='epargne'?'Épargne':'Courant'} · ${a.cur} · départ ${fmtC(a.init,a.cur)}</small></div><button class="mv dng" onclick="W.acc.splice(${i},1);wizard(2)" aria-label="Retirer">✕</button></div>`).join('')}
+    <label>Nom du compte</label><input id="w_n" placeholder="Ex. Compte courant">
+    <div class="g2"><div><label>Type</label><select id="w_t"><option value="courant">Courant</option><option value="epargne">Épargne</option></select></div><div><label>Devise</label><select id="w_cu">${cu(W.cur)}</select></div></div>
+    <label>Solde au début du mois</label><input id="w_i" type="number" inputmode="decimal" step="0.01" value="0">
+    <button style="width:100%;margin-top:10px" onclick="wzAdd()">+ Ajouter ce compte</button>
+    <div class="row" style="margin-top:20px"><button style="flex:1" onclick="wizard(1)">Retour</button><button class="vio" style="flex:2" onclick="wzNext(2)">Continuer</button></div>`;
+  if(n==3)b=`<h2 class="mt">Catégories</h2><p style="color:var(--mu);margin:0 0 8px">Coche celles qui te servent. Elles seront créées pour chaque compte courant ; tu pourras en ajouter ou les renommer plus tard.</p>
+    ${[['in','Entrées'],['fix','Dépenses fixes'],['div','Dépenses diverses']].map(([k,t])=>`<h2>${t}</h2>${PRESET[k].map(c=>`<label class="chk"><input type="checkbox" data-c="${esc(c)}" ${W.pick.has(c)?'checked':''}> ${esc(c)}</label>`).join('')}`).join('')}
+    <div class="row" style="margin-top:20px"><button style="flex:1" onclick="wizard(2)">Retour</button><button class="vio" style="flex:2" onclick="wzNext(3)">Continuer</button></div>`;
+  if(n==4)b=`<h2 class="mt">Tout est prêt</h2><p style="color:var(--mu);margin:0 0 8px">${W.acc.length} compte(s), à partir de ${monthLabel(W.start)}. Pense à exporter ton budget de temps en temps (Paramètres › Sauvegarde) : c'est ta seule copie.</p>
+    <button class="vio" style="width:100%" onclick="wzDone()">Commencer</button>
+    <label>Ou reprendre un budget exporté</label><input type="file" accept=".json,application/json" onchange="importJSON(this)">
+    <div class="row" style="margin-top:20px"><button style="flex:1" onclick="wizard(${hasC?3:2})">Retour</button></div>`;
+  el.innerHTML=`<div class="wzc"><div class="dots">${[1,2,3,4].map(i=>`<i class="${i<=n?'on':''}"></i>`).join('')}</div>${b}${n<4?`<button class="lnk" onclick="wzSkip()">Passer l'assistant</button>`:''}</div>`;
+}
+function wzAdd(quiet){
+  const n=$('#w_n').value.trim();if(!n)return toast('Donne un nom au compte');
+  if(W.acc.some(a=>a.name.toLowerCase()==n.toLowerCase()))return toast('Ce nom existe déjà');
+  W.acc.push({name:n,type:$('#w_t').value,cur:$('#w_cu').value,init:parseFloat($('#w_i').value)||0});if(!quiet)wizard(2);
+}
+function wzNext(n){
+  if(n==1){W.cur=$('#w_c').value;W.start=$('#w_s').value||nowYM();return wizard(2)}
+  if(n==2){if($('#w_n').value.trim())wzAdd(true);if(!W.acc.length)return toast('Ajoute au moins un compte');return wizard(W.acc.some(a=>a.type!='epargne')?3:4)}
+  if(n==3){W.pick=new Set([...document.querySelectorAll('#wz [data-c]')].filter(x=>x.checked).map(x=>x.dataset.c));wizard(4)}
+}
+function wzSkip(){P.setupDone=true;W=null;$('#wz')?.remove();save();render()}
+function wzDone(){
+  P.cur=W.cur;P.start=W.start;P.cats=[];
+  P.accounts=W.acc.map((a,i)=>({id:uid(),name:a.name,type:a.type,cur:a.cur,init:a.init,color:COLORS[i%COLORS.length]}));
+  P.accounts.filter(a=>a.type!='epargne').forEach(a=>['in','fix','div'].forEach(b=>PRESET[b].filter(n=>W.pick.has(n)).forEach(n=>P.cats.push({id:uid(),acc:a.id,name:n,blk:b,col:CATCOL[P.cats.length%CATCOL.length]}))));
+  P.setupDone=true;S.ym=nowYM()<P.start?P.start:nowYM();S.acc=null;S.ry=0;W=null;$('#wz')?.remove();save();render();toast('Budget prêt');
+}
+/* ===== Code PIN facultatif (propre à chaque appareil, jamais exporté) ===== */
+const pinHash=async p=>{const s='kit|'+p;if(window.crypto&&crypto.subtle){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}let h=5381;for(const c of s)h=(h*33^c.charCodeAt(0))>>>0;return 'x'+h};
+let lockT=0;
+function showLock(){
+  if($('#lock'))return;const d=document.createElement('div');d.id='lock';
+  d.innerHTML=`<div class="lk"><h2 class="mt">Mon Budget</h2><small style="color:var(--mu)">Saisis ton code pour ouvrir l'appli.</small><input id="lk_p" type="password" inputmode="numeric" autocomplete="off" placeholder="Code" onkeydown="if(event.key=='Enter')tryPin()"><div id="lk_e" style="color:var(--ko);min-height:22px"></div><button class="vio" onclick="tryPin()">Déverrouiller</button><button class="lnk" onclick="pinForgot()">Code oublié ?</button></div>`;
+  document.body.appendChild(d);setTimeout(()=>$('#lk_p').focus(),50);
+}
+async function tryPin(){
+  if(Date.now()<lockT)return $('#lk_e').textContent='Patiente '+Math.ceil((lockT-Date.now())/1000)+' s';
+  if(await pinHash($('#lk_p').value)==localStorage.kitPin){window._fails=0;$('#lock').remove();return}
+  window._fails=(window._fails||0)+1;$('#lk_p').value='';$('#lk_e').textContent='Code incorrect';if(window._fails>=5){lockT=Date.now()+30000;window._fails=0}
+}
+function pinForgot(){
+  alert("Le code ne peut pas être retrouvé. Il faut effacer les données de cet appareil, puis réimporter une sauvegarde (Paramètres › Importer).");
+  if(confirm('Effacer les données de cet appareil maintenant ?')&&prompt('Tape RESET pour confirmer')=='RESET'){localStorage.removeItem('kitPin');P=newProfile();save().then(()=>{$('#lock')?.remove();boot()})}
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)window._hid=Date.now();else if(localStorage.kitPin&&window._hid&&Date.now()-window._hid>60000)showLock()});
+async function setPin(){
+  const a=prompt('Choisis un code (4 à 8 chiffres)');if(a===null)return;if(!/^\d{4,8}$/.test(a))return toast('4 à 8 chiffres, sans lettres');
+  if(prompt('Retape le code pour confirmer')!==a)return toast('Les deux codes sont différents');localStorage.kitPin=await pinHash(a);toast('Code activé');render();
+}
+function offPin(){if(confirm('Désactiver le code ?')){localStorage.removeItem('kitPin');render()}}
 function setCur(v){P.accounts.forEach(a=>a.cur=a.cur||P.cur);P.cur=v;save();render()}
 function setStart(v){
   if(!v)return;const first=P.ops.reduce((m,o)=>{const a=pm(o)<rm(o)?pm(o):rm(o);return !m||a<m?a:m},'');
@@ -537,9 +648,10 @@ async function snapSheet(){
 async function resetAll(){
   if(P.ops.length&&confirm('Exporter une sauvegarde avant de repartir de zéro ?'))await exportJSON();
   if(prompt('Tape RESET pour effacer tout le budget et repartir de zéro')!='RESET')return;
-  await snapNow();P=newProfile();S={tab:'dash',ym:nowYM(),acc:null};await save();render();toast('Nouveau budget prêt');
+  await snapNow();P=newProfile();S={tab:'dash',ym:nowYM(),acc:null};await save();render();toast('Nouveau budget prêt');W=null;wizard(1);
 }
 
 if(/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform=='MacIntel'&&navigator.maxTouchPoints>1))document.documentElement.classList.add('ios');
-load().then(()=>{if(S.ym<P.start)S.ym=P.start;render();if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})});
+function boot(){if(S.ym<P.start)S.ym=P.start;render();if(!P.accounts.length&&!P.setupDone)wizard(1)}
+load().then(()=>{if(localStorage.kitPin)showLock();boot();if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})});
 </script></body></html>
