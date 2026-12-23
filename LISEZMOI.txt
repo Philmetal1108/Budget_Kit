@@ -1,0 +1,20 @@
+MON BUDGET - mise en ligne gratuite (GitHub Pages)
+
+Ces 7 fichiers sont les SEULS à mettre en ligne :
+  index.html, manifest.json, sw.js, xlsx.full.min.js,
+  icon-192.png, icon-512.png, icon-maskable-512.png
+
+NE METS JAMAIS EN LIGNE : un export de budget (.json), Budget_Evan_2026.json, un relevé bancaire,
+config.json, .htaccess, cors_proxy.py. Un dépôt public se lit sans mot de passe.
+
+1. Crée un compte sur github.com (gratuit).
+2. « New repository » : nom "budget", visibilité Public, puis « Create repository ».
+3. « uploading an existing file » : glisse les 7 fichiers, puis « Commit changes ».
+4. Settings > Pages > Source : "Deploy from a branch", branche "main", dossier "/ (root)", puis Save.
+5. Après 1 à 2 minutes, l'adresse apparaît en haut de la page :
+   https://TON-NOM.github.io/budget/
+6. Ouvre cette adresse sur le téléphone, puis Paramètres > « Installer l'application ».
+
+Mise à jour : dans le dépôt, « Add file > Upload files » et remplace index.html. L'appli prend la
+nouvelle version à la prochaine ouverture. Les données restent sur chaque téléphone, une mise à jour
+ne les touche pas.
