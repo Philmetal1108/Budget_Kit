@@ -139,7 +139,7 @@ body.pc .pills{flex-wrap:wrap;justify-content:center;overflow:visible}
 <script>
 /* ===== Données ===== */
 const COLORS=['#5fd3b0','#e8b84a','#6ea8ff','#ff7a6b','#c28aff','#f08fc0','#9ad65f','#ffa24d'];
-const APP_VERSION='1.3 · 26/12/2026';
+const APP_VERSION='1.5 · 26/12/2026';
 const CATCOL=['#9ad65f','#ff7a3d','#3aa0ff','#e0457b','#8a6cf0','#25c2d6','#f5c542','#a57ee0'];
 const CURS={EUR:'Euro (€)',USD:'Dollar US ($)',GBP:'Livre (£)',CHF:'Franc suisse (CHF)',CAD:'Dollar canadien ($ CA)',AUD:'Dollar australien (A$)',MAD:'Dirham marocain (MAD)',XOF:'Franc CFA (XOF)'};
 const nowYM=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
@@ -173,6 +173,9 @@ const tx=async(st,m,f)=>{const d=await idb();return new Promise((ok,ko)=>{const 
 let lastSnap=0;
 async function save(){
   try{await tx('kv','readwrite',s=>s.put(P,'p'));
+    if(P.ops.length){await tx('kv','readwrite',s=>s.put(JSON.stringify(P),'day:'+today()));
+      const dk=(await tx('kv','readonly',s=>s.getAllKeys())).filter(k=>k.startsWith('day:')).sort();
+      if(dk.length>15)await tx('kv','readwrite',s=>{dk.slice(0,-15).forEach(k=>s.delete(k))});}
     if(Date.now()-lastSnap>10*60e3){lastSnap=Date.now();
       await tx('snap','readwrite',s=>s.put({t:lastSnap,d:JSON.stringify(P)}));
       const ks=await tx('snap','readonly',s=>s.getAllKeys());
@@ -186,12 +189,13 @@ async function load(){
   const ks=await tx('snap','readonly',s=>s.getAllKeys()).catch(()=>[]);lastSnap=ks.length?Math.max(...ks):0;
 }
 const exportJSON=async()=>{
-  const f=new File([JSON.stringify(P,null,1)],'mon_budget_'+today()+'.json',{type:'application/json'});
+  const txt=/Android/.test(navigator.userAgent),f=new File([JSON.stringify(P,null,1)],'mon_budget_'+today()+(txt?'.txt':'.json'),{type:txt?'text/plain':'application/json'});
   try{if(navigator.canShare?.({files:[f]})){await navigator.share({files:[f],title:'Sauvegarde Mon Budget'});localStorage.kitExp=Date.now();return}}catch(e){if(e.name=='AbortError')return}
   const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();localStorage.kitExp=Date.now();toast('Sauvegarde téléchargée');
 };
 function importJSON(inp){const f=inp.files[0];if(!f)return;f.text().then(t=>{try{const d=JSON.parse(t);if(!d.accounts||!d.ops)throw 0;if(!confirm('Remplacer toutes les données actuelles par ce fichier ?'))return;snapNow();P=d;P.fixes=P.fixes||[];P.rules=P.rules||[];P.accounts.forEach(a=>a.cur=a.cur||P.cur);S.ym=nowYM()<P.start?P.start:nowYM();S.acc=null;S.ry=0;save();closeSh();$('#wz')?.remove();render();toast('Données importées')}catch(e){toast('Fichier non valide')}})}
-async function restoreSnap(t){const r=await tx('snap','readonly',s=>s.get(t));if(r&&confirm('Revenir à cet instantané ? Les données actuelles seront remplacées.')){P=JSON.parse(r.d);await save();closeSh();render();toast('Instantané restauré')}}
+async function restoreDay(k){const d=await tx('kv','readonly',s=>s.get(k));if(d&&confirm('Revenir à la sauvegarde du '+k.slice(4).split('-').reverse().join('/')+' ? Les données actuelles seront remplacées.')){await snapNow();P=JSON.parse(d);await save();closeSh();render();toast('Sauvegarde restaurée')}}
+async function restoreSnap(t){const r=await tx('snap','readonly',s=>s.get(t));if(r&&confirm('Revenir à cet instantané ? Les données actuelles seront remplacées.')){await snapNow();P=JSON.parse(r.d);await save();closeSh();render();toast('Instantané restauré')}}
 
 /* ===== Interface ===== */
 const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',2600)};
@@ -212,11 +216,16 @@ function render(){
   $('#main').innerHTML={dash:vDash,rec:vRec,set:vSet}[S.tab]();document.querySelector('.pill.on')?.scrollIntoView({inline:'center',block:'nearest'});
 }
 
+function expBanner(){
+  const e=+localStorage.kitExp;if(!P.ops.length)return '';
+  if(e&&Date.now()-e<=7*864e5)return `<button style="width:100%;margin-bottom:12px" onclick="exportJSON().then(render)">☁ Sauvegarder</button>`;
+  return `<div style="border:1px solid #ff9f43;border-radius:12px;padding:12px;margin-bottom:12px"><div style="margin-bottom:8px">${e?'Dernière sauvegarde il y a '+Math.floor((Date.now()-e)/864e5)+' jours.':'Aucune sauvegarde hors du téléphone.'}</div><button class="pri" style="width:100%" onclick="exportJSON().then(render)">Sauvegarder maintenant</button></div>`;
+}
 function vDash(){
   if(!P.accounts.length)return `<div class="empty"><p><b>Bienvenue.</b><br>Commence par créer ton premier compte.<br>Ton budget démarre en ${monthLabel(P.start)} (modifiable dans Paramètres).</p><button class="pri" onclick="accSheet()">Créer un compte</button></div>`;
   ensureFixed(S.ym);if(!accOf(S.acc))S.acc=P.accounts[0].id;
   const canPrev=S.ym>P.start;
-  return `<div class="mo"><button onclick="goM(-1)" ${canPrev?'':'disabled style="opacity:.3"'} aria-label="Mois précédent">‹</button><b>${monthLabel(S.ym)}</b><button onclick="goM(1)" aria-label="Mois suivant">›</button></div><div class="pills">${pillsHTML()}</div>
+  return `${expBanner()}<div class="mo"><button onclick="goM(-1)" ${canPrev?'':'disabled style="opacity:.3"'} aria-label="Mois précédent">‹</button><b>${monthLabel(S.ym)}</b><button onclick="goM(1)" aria-label="Mois suivant">›</button></div><div class="pills">${pillsHTML()}</div>
   ${P.accounts.length>1?`<div class="chips">${P.accounts.map(a=>`<button class="chip ${a.id==S.acc?'pri':''}" onclick="S.acc='${a.id}';render()">${esc(a.name)}</button>`).join('')}</div>`:''}
   <div class="cols">${P.accounts.map(a=>`<section class="col ${a.id==S.acc?'cur':''}">${col(a)}</section>`).join('')}</div>`;
 }
@@ -401,7 +410,7 @@ function saveVir(){
 
 /* Paramètres */
 function vSet(){
-  const exp=+localStorage.kitExp,old=!exp||Date.now()-exp>30*864e5;
+  const exp=+localStorage.kitExp,old=!exp||Date.now()-exp>7*864e5;
   return `<h2>Comptes</h2>${P.accounts.map(a=>`<div class="item" onclick="accSheet('${a.id}')"><span class="d" style="background:${a.color}"></span><div class="g">${esc(a.name)}<br><small style="color:var(--mu)">${a.type=='epargne'?'Épargne':'Courant'} · ${a.cur||P.cur} · solde initial ${fmtC(a.init,a.cur||P.cur)}</small></div><button class="mv" onclick="event.stopPropagation();moveAcc('${a.id}',-1)" aria-label="Monter">↑</button><button class="mv" onclick="event.stopPropagation();moveAcc('${a.id}',1)" aria-label="Descendre">↓</button></div>`).join('')||'<small style="color:var(--mu)">Aucun compte.</small>'}
   <button style="width:100%;margin-top:6px" onclick="accSheet()">+ Ajouter un compte</button>${P.accounts.length>1?`<button style="width:100%;margin-top:6px" onclick="autoOrder()">Ordre conseillé : courants par devise, puis épargnes</button>`:''}
   ${P.accounts.length?`<h2>Catégories</h2>${P.accounts.map(a=>`<div class="item" onclick="catSheet('${a.id}')"><span class="d" style="background:${a.color}"></span><div class="g">${esc(a.name)}<br><small style="color:var(--mu)">${P.cats.filter(c=>c.acc==a.id).length} catégorie(s)</small></div>›</div>`).join('')}<small style="color:var(--mu)">Les virements entre comptes créent seuls « Vir. vers… » et « Vir. de… ».</small>`:''}
@@ -409,7 +418,7 @@ function vSet(){
   <div class="row"><button style="flex:1" onclick="togMode()">${mode()=='pc'?'Passer en mode téléphone':'Passer en mode PC'}</button></div>
   <label class="chk" style="margin-top:14px"><input type="checkbox" ${P.foyer?'checked':''} onchange="P.foyer=this.checked;save();render()"> Vue « Foyer » dans le récap (couple, famille : comptes cumulés)</label>
   <h2>Sauvegarde</h2>${old?`<div class="item" style="border-left:4px solid var(--ko)">${exp?'Dernier export il y a plus de 30 jours.':'Aucun export fait pour l\'instant.'} Fais-en un.</div>`:''}
-  <div class="row"><button class="pri" style="flex:1" onclick="exportJSON()">Exporter / partager</button><button style="flex:1" onclick="openSh('<h2 style=margin-top:0>Importer</h2><input type=file accept=.json onchange=importJSON(this)>')">Importer</button></div>
+  <div class="row"><button class="pri" style="flex:1" onclick="exportJSON()">Exporter / partager</button><button style="flex:1" onclick="openSh('<h2 style=margin-top:0>Importer</h2><input type=file accept=.json,.txt onchange=importJSON(this)>')">Importer</button></div>
   <button style="width:100%" onclick="snapSheet()">Instantanés automatiques</button>
   <small style="display:block;color:var(--mu);margin-top:6px">Les instantanés restent dans ce navigateur : ils ne protègent pas d'un effacement des données du site. L'export, si.</small>
   <h2>Verrouillage</h2>${localStorage.kitPin?'<div class="row"><button style="flex:1" onclick="setPin()">Changer le code</button><button class="dng" style="flex:1" onclick="offPin()">Désactiver</button></div><small style="display:block;color:var(--mu)">Le code est demandé à l\'ouverture et après une minute d\'absence. Il reste sur cet appareil.</small>':'<button style="width:100%" onclick="setPin()">Activer un code PIN</button><small style="display:block;color:var(--mu);margin-top:6px">Facultatif. Le code reste sur cet appareil, personne ne peut le retrouver : s\'il est oublié, il faut réimporter une sauvegarde.</small>'}
@@ -525,7 +534,7 @@ function impSet(i,s){
     g.cat=c.id;impPreview();return}
   g.cat=s.value;
 }
-async function snapNow(){lastSnap=Date.now();try{await tx('snap','readwrite',s=>s.put({t:lastSnap,d:JSON.stringify(P)}))}catch(e){}}
+async function snapNow(){lastSnap=Date.now();const d=JSON.stringify(P);try{await tx('snap','readwrite',s=>s.put({t:lastSnap,d}))}catch(e){}}
 async function impGo(){
   const{aid,L}=IMP,A=accOf(aid),gi={};let n=0,m=0,skip=0;await snapNow();
   IMP.GL.forEach(g=>g.L.forEach(l=>gi[l.bk]=g));
@@ -574,7 +583,7 @@ function wizard(n){
     <div class="row" style="margin-top:20px"><button style="flex:1" onclick="wizard(2)">Retour</button><button class="vio" style="flex:2" onclick="wzNext(3)">Continuer</button></div>`;
   if(n==4)b=`<h2 class="mt">Tout est prêt</h2><p style="color:var(--mu);margin:0 0 8px">${W.acc.length} compte(s), à partir de ${monthLabel(W.start)}. Pense à exporter ton budget de temps en temps (Paramètres › Sauvegarde) : c'est ta seule copie.</p>
     <button class="vio" style="width:100%" onclick="wzDone()">Commencer</button>
-    <label>Ou reprendre un budget exporté</label><input type="file" accept=".json,application/json" onchange="importJSON(this)">
+    <label>Ou reprendre un budget exporté</label><input type="file" accept=".json,.txt,application/json,text/plain" onchange="importJSON(this)">
     <div class="row" style="margin-top:20px"><button style="flex:1" onclick="wizard(${hasC?3:2})">Retour</button></div>`;
   el.innerHTML=`<div class="wzc"><div class="dots">${[1,2,3,4].map(i=>`<i class="${i<=n?'on':''}"></i>`).join('')}</div>${b}${n<4?`<button class="lnk" onclick="wzSkip()">Passer l'assistant</button>`:''}</div>`;
 }
@@ -659,7 +668,8 @@ function renCat(c,id){const x=P.cats.find(k=>k.id==c),n=prompt('Nouveau nom',x.n
 function delCat(c,id){const n=P.ops.filter(o=>o.cat==c).length;if(!confirm(n?`${n} opération(s) passeront « Sans catégorie ». Supprimer ?`:'Supprimer cette catégorie ?'))return;P.ops.forEach(o=>{if(o.cat==c)o.cat=''});P.cats=P.cats.filter(k=>k.id!=c);save();catSheet(id);render()}
 async function snapSheet(){
   const ks=(await tx('snap','readonly',s=>s.getAllKeys())).sort((a,b)=>b-a);
-  openSh(`<h2 style="margin-top:0">Instantanés (10 derniers)</h2>${ks.map(k=>`<div class="item"><div class="g">${new Date(k).toLocaleString('fr-FR')}</div><button onclick="restoreSnap(${k})">Restaurer</button></div>`).join('')||'<small style="color:var(--mu)">Aucun pour l\'instant : le premier est pris à la prochaine modification.</small>'}`);
+  const days=(await tx('kv','readonly',s=>s.getAllKeys())).filter(k=>k.startsWith('day:')).sort().reverse();
+  openSh(`<h2 style="margin-top:0">Sauvegardes journalières (15 jours)</h2>${days.map(k=>`<div class="item"><div class="g">${k.slice(4).split('-').reverse().join('/')}</div><button onclick="restoreDay('${k}')">Restaurer</button></div>`).join('')||'<small style="color:var(--mu)">Aucune pour l\'instant.</small>'}<h2>Instantanés (10 derniers)</h2>${ks.map(k=>`<div class="item"><div class="g">${new Date(k).toLocaleString('fr-FR')}</div><button onclick="restoreSnap(${k})">Restaurer</button></div>`).join('')||'<small style="color:var(--mu)">Aucun pour l\'instant : le premier est pris à la prochaine modification.</small>'}`);
 }
 async function resetAll(){
   if(P.ops.length&&confirm('Exporter une sauvegarde avant de repartir de zéro ?'))await exportJSON();
