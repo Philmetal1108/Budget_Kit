@@ -139,7 +139,7 @@ body.pc .pills{flex-wrap:wrap;justify-content:center;overflow:visible}
 <script>
 /* ===== Données ===== */
 const COLORS=['#5fd3b0','#e8b84a','#6ea8ff','#ff7a6b','#c28aff','#f08fc0','#9ad65f','#ffa24d'];
-const APP_VERSION='1.5 · 26/12/2026';
+const APP_VERSION='1.6 · 26/12/2026';
 const CATCOL=['#9ad65f','#ff7a3d','#3aa0ff','#e0457b','#8a6cf0','#25c2d6','#f5c542','#a57ee0'];
 const CURS={EUR:'Euro (€)',USD:'Dollar US ($)',GBP:'Livre (£)',CHF:'Franc suisse (CHF)',CAD:'Dollar canadien ($ CA)',AUD:'Dollar australien (A$)',MAD:'Dirham marocain (MAD)',XOF:'Franc CFA (XOF)'};
 const nowYM=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
@@ -189,7 +189,7 @@ async function load(){
   const ks=await tx('snap','readonly',s=>s.getAllKeys()).catch(()=>[]);lastSnap=ks.length?Math.max(...ks):0;
 }
 const exportJSON=async()=>{
-  const txt=/Android/.test(navigator.userAgent),f=new File([JSON.stringify(P,null,1)],'mon_budget_'+today()+(txt?'.txt':'.json'),{type:txt?'text/plain':'application/json'});
+  const txt=/Android/.test(navigator.userAgent),f=new File([JSON.stringify(P,null,1)],'mon_budget_'+today()+'_'+new Date().toTimeString().slice(0,5).replace(':','h')+(txt?'.txt':'.json'),{type:txt?'text/plain':'application/json'});
   try{if(navigator.canShare?.({files:[f]})){await navigator.share({files:[f],title:'Sauvegarde Mon Budget'});localStorage.kitExp=Date.now();return}}catch(e){if(e.name=='AbortError')return}
   const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();localStorage.kitExp=Date.now();toast('Sauvegarde téléchargée');
 };
