@@ -139,7 +139,7 @@ body.pc .pills{flex-wrap:wrap;justify-content:center;overflow:visible}
 <script>
 /* ===== Données ===== */
 const COLORS=['#5fd3b0','#e8b84a','#6ea8ff','#ff7a6b','#c28aff','#f08fc0','#9ad65f','#ffa24d'];
-const APP_VERSION='1.2 · 26/12/2026';
+const APP_VERSION='1.3 · 26/12/2026';
 const CATCOL=['#9ad65f','#ff7a3d','#3aa0ff','#e0457b','#8a6cf0','#25c2d6','#f5c542','#a57ee0'];
 const CURS={EUR:'Euro (€)',USD:'Dollar US ($)',GBP:'Livre (£)',CHF:'Franc suisse (CHF)',CAD:'Dollar canadien ($ CA)',AUD:'Dollar australien (A$)',MAD:'Dirham marocain (MAD)',XOF:'Franc CFA (XOF)'};
 const nowYM=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
@@ -292,14 +292,14 @@ function lineSheet(aid,k){
   const dot=o=>(o.tid?accOf(o.peer)?.color:P.cats.find(c=>c.id==o.cat)?.col)||'#6b7280';
   openSh(`<div class="sh-h c-${k}"><span>${esc(a.name)} · ${BL[k][0]}</span><span class="hv">${k=='sav'?`Solde des mouvements <b>${fmt(totR)}</b>`:`Solde <b>${fmt(real(a,m))}</b>Prévision <b>${fmt(fore(a,m))}</b>`}</span><button class="x" onclick="closeSh()" aria-label="Fermer">✕</button></div>
   <div class="sh-t"><button class="vio" onclick="lnSheet('${aid}','${k}')">${ADD[k]}</button>${k=='div'||k=='sav'?`<button class="blu" onclick="virSheet('${aid}')">⇄ Virement</button>`:''}</div>
-  <div class="sh-b">${L.map(o=>{const ip=isPaid(o,m),late=!ip&&pm(o)<m,v=ip?o.ramt:o.amt,one=o.tid||k=='sav';
-    return `<div class="ln" onclick="lnSheet('${aid}','${k}','${o.id}')">${o.tid?'<span class="ic">⇄</span>':k=='sav'?'':`<button class="ck ${ip?'on':''}" onclick="event.stopPropagation();tog('${o.id}')" aria-label="Marquer comme réglé">${ip?'✓':''}</button>`}<div class="lm"><div class="l">${esc(o.label||opName(o))}</div><small><i class="dt" style="background:${dot(o)}"></i><span>${esc(opName(o))}${late?` · <span style="color:#ff9f43">reportée de ${monthLabel(pm(o))}</span>`:''}</span></small></div><div class="lr">${one?`<div><small>${SD(o.rdate||o.date)}</small><b class="${v<0?'neg':'pos'}">${fmt(v)}</b></div>`:`<div><small>${ip?SD(o.rdate):'—'}</small><b class="${ip?(v<0?'neg':'pos'):'mu'}">${ip?fmt(o.ramt):'—'}</b></div><div><small>${SD(o.date)}</small><b class="pv">${fmt(o.amt)}</b></div>`}</div><button class="rm" onclick="event.stopPropagation();delRow('${o.id}')" aria-label="Supprimer la ligne">✕</button></div>`}).join('')||'<div class="empty">Aucune ligne ce mois-ci.</div>'}</div>
+  <div class="sh-b">${L.map(o=>{const ip=isPaid(o,m),late=!ip&&pm(o)<m,v=ip?o.ramt:o.amt,one=k=='sav';
+    return `<div class="ln" onclick="lnSheet('${aid}','${k}','${o.id}')">${k=='sav'&&!o.tid?'':`<button class="ck ${ip?'on':''}" onclick="event.stopPropagation();tog('${o.id}')" aria-label="Marquer comme réglé">${ip?(o.tid?'⇄':'✓'):''}</button>`}<div class="lm"><div class="l">${esc(o.label||opName(o))}</div><small><i class="dt" style="background:${dot(o)}"></i><span>${esc(opName(o))}${late?` · <span style="color:#ff9f43">reportée de ${monthLabel(pm(o))}</span>`:''}</span></small></div><div class="lr">${one?`<div><small>${SD(o.rdate||o.date)}</small><b class="${v<0?'neg':'pos'}">${fmt(v)}</b></div>`:`<div><small>${ip?SD(o.rdate):'—'}</small><b class="${ip?(v<0?'neg':'pos'):'mu'}">${ip?fmt(o.ramt):'—'}</b></div><div><small>${SD(o.date)}</small><b class="pv">${fmt(o.amt)}</b></div>`}</div><button class="rm" onclick="event.stopPropagation();delRow('${o.id}')" aria-label="Supprimer la ligne">✕</button></div>`}).join('')||'<div class="empty">Aucune ligne ce mois-ci.</div>'}</div>
   <div class="sh-f"><b>Total</b><span>${k=='sav'?'':`<b class="pv">${fmt(totP)}</b>`}<b class="${totR<0?'neg':'pos'}">${fmt(totR)}</b></span></div>`,'flush');
 }
-function tog(id){const o=P.ops.find(x=>x.id==id);if(o.paid){o.paid=false;o.ramt=0;o.rdate=''}else{o.paid=true;o.ramt=o.amt;o.rdate=S.ym==nowYM()?today():S.ym+'-'+o.date.slice(8)}save();render();lineSheet(window._la,window._lk)}
+function tog(id){const o=P.ops.find(x=>x.id==id),on=!o.paid;(o.tid?P.ops.filter(x=>x.tid==o.tid):[o]).forEach(x=>{x.paid=on;x.ramt=on?x.amt:0;x.rdate=on?(S.ym==nowYM()?today():S.ym+'-'+x.date.slice(8)):''});save();render();lineSheet(window._la,window._lk)}
 function lnSheet(aid,k,id){
   const a=accOf(aid),o=id?P.ops.find(x=>x.id==id):null;
-  if(o?.tid){if(confirm('Supprimer ce virement (les deux côtés) ?')){P.ops=P.ops.filter(x=>x.tid!=o.tid);save();render();lineSheet(aid,k)}return}
+  if(o?.tid)return virEdit(aid,k,o);
   const cats=P.cats.filter(c=>c.acc==aid&&c.blk==k),d=o?o.date:(S.ym==nowYM()?today():S.ym+'-01');
   window._t=o?(o.amt<0?'d':'c'):'d';window._ln=[aid,k,id||''];
   openSh(`<h2 class="mt">${o?'Modifier — ':''}${{in:'Entrée',fix:'Dépense fixe',div:'Dépense',sav:'Mouvement'}[k]} — ${esc(a.name)}</h2>
@@ -374,6 +374,21 @@ async function virRate(){
   if(!(r>0))return toast('Taux indisponible (hors ligne ?). Saisis-le à la main ou ouvre « Taux officiels ».');
   P.rates=P.rates||{};P.rates[f+t]={r:+r,d:today()};save();
   window._vl='r';$('#v_rt').value=(+r).toFixed(4);virCalc('r');toast('Taux BCE du jour : 1 '+f+' = '+(+r).toFixed(4)+' '+t);
+}
+function virEdit(aid,k,o){
+  const s=P.ops.filter(x=>x.tid==o.tid),out=s.find(x=>x.amt<0),inn=s.find(x=>x.amt>0),A=accOf(out.acc),B=accOf(inn.acc),two=curOf(A)!=curOf(B);
+  window._ve=[aid,k,o.tid];
+  openSh(`<h2 class="mt">Modifier — Virement ${esc(A.name)} → ${esc(B.name)}</h2>
+  <label>Désignation</label><input id="e_l" value="${esc(o.label||'')}">
+  <div class="g2"><div><label>Montant${two?' envoyé ('+curOf(A)+')':''}</label><input id="e_a" type="number" inputmode="decimal" step="0.01" value="${Math.abs(out.amt)}"></div><div><label>Date</label><input id="e_d" type="date" value="${o.rdate||o.date}"></div></div>
+  ${two?`<label>Montant reçu (${curOf(B)})</label><input id="e_a2" type="number" inputmode="decimal" step="0.01" value="${inn.amt}">`:''}
+  <div class="row" style="margin-top:16px"><button class="dng" onclick="delRow('${o.id}')">Supprimer</button><button style="flex:1" onclick="lineSheet('${aid}','${k}')">Annuler</button><button class="vio" style="flex:1" onclick="saveVirEdit()">Enregistrer</button></div>`);
+}
+function saveVirEdit(){
+  const[aid,k,tid]=window._ve,v=parseFloat($('#e_a').value),d=$('#e_d').value,v2=$('#e_a2')?parseFloat($('#e_a2').value):v,l=$('#e_l').value.trim();
+  if(!(v>0)||!(v2>0)||!d)return toast('Montant et date obligatoires');if(mOf(d)<P.start)return toast('Date antérieure au début du budget');
+  P.ops.filter(x=>x.tid==tid).forEach(x=>{x.label=l;x.amt=x.amt<0?-v:v2;x.date=d;x.ramt=x.paid?x.amt:0;x.rdate=x.paid?d:''});
+  save();render();lineSheet(aid,k);
 }
 function saveVir(){
   const aid=window._va,v=parseFloat($('#f_a').value),d=$('#f_d').value,to=$('#v_to').value;
