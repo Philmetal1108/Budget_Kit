@@ -139,10 +139,11 @@ body.pc .pills{flex-wrap:wrap;justify-content:center;overflow:visible}
 <script>
 /* ===== Données ===== */
 const COLORS=['#5fd3b0','#e8b84a','#6ea8ff','#ff7a6b','#c28aff','#f08fc0','#9ad65f','#ffa24d'];
-const APP_VERSION='1.1 · 23/12/2026';
+const APP_VERSION='1.2 · 26/12/2026';
 const CATCOL=['#9ad65f','#ff7a3d','#3aa0ff','#e0457b','#8a6cf0','#25c2d6','#f5c542','#a57ee0'];
 const CURS={EUR:'Euro (€)',USD:'Dollar US ($)',GBP:'Livre (£)',CHF:'Franc suisse (CHF)',CAD:'Dollar canadien ($ CA)',AUD:'Dollar australien (A$)',MAD:'Dirham marocain (MAD)',XOF:'Franc CFA (XOF)'};
 const nowYM=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
+const today=()=>{const d=new Date();return nowYM()+'-'+String(d.getDate()).padStart(2,'0')};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 let P=null,S={tab:'dash',ym:nowYM(),acc:null};
 const newProfile=()=>({v:1,start:nowYM(),cur:'EUR',accounts:[],cats:[],ops:[],fixes:[],rules:[]});
@@ -179,13 +180,13 @@ async function save(){
   }catch(e){toast('Enregistrement impossible : '+e.message)}
 }
 async function load(){
-  try{P=await tx('kv','readonly',s=>s.get('p'))}catch(e){}
+  P=await tx('kv','readonly',s=>s.get('p'));
   if(!P)P=newProfile();P.fixes=P.fixes||[];P.rules=P.rules||[];P.accounts.forEach(a=>a.cur=a.cur||P.cur);P.cats.forEach((c,i)=>{c.blk=c.blk||'div';c.col=c.col||CATCOL[i%CATCOL.length]});P.ops.forEach(o=>{if(o.paid===undefined){o.paid=true;o.ramt=o.amt;o.rdate=o.date;o.kind=accOf(o.acc)?.type=='epargne'?'sav':o.amt>0?'in':'div'}});
   if(navigator.storage?.persist)navigator.storage.persist();
   const ks=await tx('snap','readonly',s=>s.getAllKeys()).catch(()=>[]);lastSnap=ks.length?Math.max(...ks):0;
 }
 const exportJSON=async()=>{
-  const f=new File([JSON.stringify(P,null,1)],'mon_budget_'+new Date().toISOString().slice(0,10)+'.json',{type:'application/json'});
+  const f=new File([JSON.stringify(P,null,1)],'mon_budget_'+today()+'.json',{type:'application/json'});
   try{if(navigator.canShare?.({files:[f]})){await navigator.share({files:[f],title:'Sauvegarde Mon Budget'});localStorage.kitExp=Date.now();return}}catch(e){if(e.name=='AbortError')return}
   const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();localStorage.kitExp=Date.now();toast('Sauvegarde téléchargée');
 };
@@ -295,11 +296,11 @@ function lineSheet(aid,k){
     return `<div class="ln" onclick="lnSheet('${aid}','${k}','${o.id}')">${o.tid?'<span class="ic">⇄</span>':k=='sav'?'':`<button class="ck ${ip?'on':''}" onclick="event.stopPropagation();tog('${o.id}')" aria-label="Marquer comme réglé">${ip?'✓':''}</button>`}<div class="lm"><div class="l">${esc(o.label||opName(o))}</div><small><i class="dt" style="background:${dot(o)}"></i><span>${esc(opName(o))}${late?` · <span style="color:#ff9f43">reportée de ${monthLabel(pm(o))}</span>`:''}</span></small></div><div class="lr">${one?`<div><small>${SD(o.rdate||o.date)}</small><b class="${v<0?'neg':'pos'}">${fmt(v)}</b></div>`:`<div><small>${ip?SD(o.rdate):'—'}</small><b class="${ip?(v<0?'neg':'pos'):'mu'}">${ip?fmt(o.ramt):'—'}</b></div><div><small>${SD(o.date)}</small><b class="pv">${fmt(o.amt)}</b></div>`}</div><button class="rm" onclick="event.stopPropagation();delRow('${o.id}')" aria-label="Supprimer la ligne">✕</button></div>`}).join('')||'<div class="empty">Aucune ligne ce mois-ci.</div>'}</div>
   <div class="sh-f"><b>Total</b><span>${k=='sav'?'':`<b class="pv">${fmt(totP)}</b>`}<b class="${totR<0?'neg':'pos'}">${fmt(totR)}</b></span></div>`,'flush');
 }
-function tog(id){const o=P.ops.find(x=>x.id==id);if(o.paid){o.paid=false;o.ramt=0;o.rdate=''}else{o.paid=true;o.ramt=o.amt;o.rdate=S.ym==nowYM()?new Date().toISOString().slice(0,10):S.ym+'-'+o.date.slice(8)}save();render();lineSheet(window._la,window._lk)}
+function tog(id){const o=P.ops.find(x=>x.id==id);if(o.paid){o.paid=false;o.ramt=0;o.rdate=''}else{o.paid=true;o.ramt=o.amt;o.rdate=S.ym==nowYM()?today():S.ym+'-'+o.date.slice(8)}save();render();lineSheet(window._la,window._lk)}
 function lnSheet(aid,k,id){
   const a=accOf(aid),o=id?P.ops.find(x=>x.id==id):null;
   if(o?.tid){if(confirm('Supprimer ce virement (les deux côtés) ?')){P.ops=P.ops.filter(x=>x.tid!=o.tid);save();render();lineSheet(aid,k)}return}
-  const cats=P.cats.filter(c=>c.acc==aid&&c.blk==k),d=o?o.date:(S.ym==nowYM()?new Date().toISOString().slice(0,10):S.ym+'-01');
+  const cats=P.cats.filter(c=>c.acc==aid&&c.blk==k),d=o?o.date:(S.ym==nowYM()?today():S.ym+'-01');
   window._t=o?(o.amt<0?'d':'c'):'d';window._ln=[aid,k,id||''];
   openSh(`<h2 class="mt">${o?'Modifier — ':''}${{in:'Entrée',fix:'Dépense fixe',div:'Dépense',sav:'Mouvement'}[k]} — ${esc(a.name)}</h2>
   ${k=='sav'?`<div class="seg" id="tp"><button data-t="c" class="${window._t=='c'?'on':''}" onclick="setT('c')">Dépôt</button><button data-t="d" class="${window._t=='d'?'on':''}" onclick="setT('d')">Retrait</button></div>`:''}
@@ -348,7 +349,7 @@ function delLn(id){const o=P.ops.find(x=>x.id==id);
   P.ops=P.ops.filter(x=>x.id!=id);save();render();lineSheet(window._ln[0],window._ln[1])}
 function virSheet(aid){
   const a=accOf(aid),others=P.accounts.filter(x=>x.id!=aid);if(!others.length)return toast('Crée un second compte pour faire un virement');
-  window._va=aid;const d=S.ym==nowYM()?new Date().toISOString().slice(0,10):S.ym+'-01';
+  window._va=aid;const d=S.ym==nowYM()?today():S.ym+'-01';
   openSh(`<h2 class="mt">Virement — ${esc(a.name)}</h2><label>Vers le compte</label><select id="v_to" onchange="virCur()">${others.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select><label>Montant débité (${curOf(a)})</label><input id="f_a" type="number" inputmode="decimal" step="0.01" oninput="virCalc()">
   <div id="v_x" style="display:none"><div class="g2"><div><label id="v_rl">Taux</label><input id="v_rt" type="number" inputmode="decimal" step="0.0001" oninput="virCalc('r')"></div><div><label id="v_xl">Montant reçu</label><input id="v_a2" type="number" inputmode="decimal" step="0.01" oninput="virCalc('x')"></div></div>
   <div class="row"><button type="button" onclick="virRate()">Taux du jour (BCE)</button><a class="lk2" href="https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.fr.html" target="_blank" rel="noopener">Taux officiels ↗</a></div>
@@ -371,7 +372,7 @@ async function virRate(){
   for(const u of ['https://api.frankfurter.dev/v2/rate/'+f+'/'+t,'https://api.frankfurter.app/latest?from='+f+'&to='+t]){
     try{const d=await (await fetch(u)).json();r=d.rate!==undefined?d.rate:d.rates&&d.rates[t];if(r>0)break}catch(e){}}
   if(!(r>0))return toast('Taux indisponible (hors ligne ?). Saisis-le à la main ou ouvre « Taux officiels ».');
-  P.rates=P.rates||{};P.rates[f+t]={r:+r,d:new Date().toISOString().slice(0,10)};save();
+  P.rates=P.rates||{};P.rates[f+t]={r:+r,d:today()};save();
   window._vl='r';$('#v_rt').value=(+r).toFixed(4);virCalc('r');toast('Taux BCE du jour : 1 '+f+' = '+(+r).toFixed(4)+' '+t);
 }
 function saveVir(){
@@ -653,5 +654,5 @@ async function resetAll(){
 
 if(/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform=='MacIntel'&&navigator.maxTouchPoints>1))document.documentElement.classList.add('ios');
 function boot(){if(S.ym<P.start)S.ym=P.start;render();if(!P.accounts.length&&!P.setupDone)wizard(1)}
-load().then(()=>{if(localStorage.kitPin)showLock();boot();if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})});
+load().then(()=>{if(localStorage.kitPin)showLock();boot();if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})}).catch(e=>{console.error(e);document.body.innerHTML='<p style="padding:24px">Lecture du budget impossible. Ferme puis rouvre l\u2019application. Ne la supprime pas : ce message n\u2019efface pas tes données.</p>'});
 </script></body></html>
