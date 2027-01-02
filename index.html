@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Mon Budget</title>
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0a0b0d">
-<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Mon Budget"><meta name="apple-mobile-web-app-status-bar-style" content="black">
 <style>
 :root{--bg:#0a0b0d;--p:#14171f;--p2:#1c2130;--tx:#e8ebf2;--mu:#8b93a7;--ok:#3ddc97;--ko:#ff4d5e;--ac:#22c36b;--r:14px;color-scheme:dark}
@@ -139,11 +139,10 @@ body.pc .pills{flex-wrap:wrap;justify-content:center;overflow:visible}
 <script>
 /* ===== Données ===== */
 const COLORS=['#5fd3b0','#e8b84a','#6ea8ff','#ff7a6b','#c28aff','#f08fc0','#9ad65f','#ffa24d'];
-const APP_VERSION='1.6 · 26/12/2026';
+const APP_VERSION='1.2 · 02/01/2027';
 const CATCOL=['#9ad65f','#ff7a3d','#3aa0ff','#e0457b','#8a6cf0','#25c2d6','#f5c542','#a57ee0'];
 const CURS={EUR:'Euro (€)',USD:'Dollar US ($)',GBP:'Livre (£)',CHF:'Franc suisse (CHF)',CAD:'Dollar canadien ($ CA)',AUD:'Dollar australien (A$)',MAD:'Dirham marocain (MAD)',XOF:'Franc CFA (XOF)'};
 const nowYM=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
-const today=()=>{const d=new Date();return nowYM()+'-'+String(d.getDate()).padStart(2,'0')};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 let P=null,S={tab:'dash',ym:nowYM(),acc:null};
 const newProfile=()=>({v:1,start:nowYM(),cur:'EUR',accounts:[],cats:[],ops:[],fixes:[],rules:[]});
@@ -173,9 +172,6 @@ const tx=async(st,m,f)=>{const d=await idb();return new Promise((ok,ko)=>{const 
 let lastSnap=0;
 async function save(){
   try{await tx('kv','readwrite',s=>s.put(P,'p'));
-    if(P.ops.length){await tx('kv','readwrite',s=>s.put(JSON.stringify(P),'day:'+today()));
-      const dk=(await tx('kv','readonly',s=>s.getAllKeys())).filter(k=>k.startsWith('day:')).sort();
-      if(dk.length>15)await tx('kv','readwrite',s=>{dk.slice(0,-15).forEach(k=>s.delete(k))});}
     if(Date.now()-lastSnap>10*60e3){lastSnap=Date.now();
       await tx('snap','readwrite',s=>s.put({t:lastSnap,d:JSON.stringify(P)}));
       const ks=await tx('snap','readonly',s=>s.getAllKeys());
@@ -183,19 +179,18 @@ async function save(){
   }catch(e){toast('Enregistrement impossible : '+e.message)}
 }
 async function load(){
-  P=await tx('kv','readonly',s=>s.get('p'));
+  try{P=await tx('kv','readonly',s=>s.get('p'))}catch(e){}
   if(!P)P=newProfile();P.fixes=P.fixes||[];P.rules=P.rules||[];P.accounts.forEach(a=>a.cur=a.cur||P.cur);P.cats.forEach((c,i)=>{c.blk=c.blk||'div';c.col=c.col||CATCOL[i%CATCOL.length]});P.ops.forEach(o=>{if(o.paid===undefined){o.paid=true;o.ramt=o.amt;o.rdate=o.date;o.kind=accOf(o.acc)?.type=='epargne'?'sav':o.amt>0?'in':'div'}});
   if(navigator.storage?.persist)navigator.storage.persist();
   const ks=await tx('snap','readonly',s=>s.getAllKeys()).catch(()=>[]);lastSnap=ks.length?Math.max(...ks):0;
 }
 const exportJSON=async()=>{
-  const txt=/Android/.test(navigator.userAgent),f=new File([JSON.stringify(P,null,1)],'mon_budget_'+today()+'_'+new Date().toTimeString().slice(0,5).replace(':','h')+(txt?'.txt':'.json'),{type:txt?'text/plain':'application/json'});
+  const f=new File([JSON.stringify(P,null,1)],'mon_budget_'+new Date().toISOString().slice(0,10)+'.json',{type:'application/json'});
   try{if(navigator.canShare?.({files:[f]})){await navigator.share({files:[f],title:'Sauvegarde Mon Budget'});localStorage.kitExp=Date.now();return}}catch(e){if(e.name=='AbortError')return}
   const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();localStorage.kitExp=Date.now();toast('Sauvegarde téléchargée');
 };
 function importJSON(inp){const f=inp.files[0];if(!f)return;f.text().then(t=>{try{const d=JSON.parse(t);if(!d.accounts||!d.ops)throw 0;if(!confirm('Remplacer toutes les données actuelles par ce fichier ?'))return;snapNow();P=d;P.fixes=P.fixes||[];P.rules=P.rules||[];P.accounts.forEach(a=>a.cur=a.cur||P.cur);S.ym=nowYM()<P.start?P.start:nowYM();S.acc=null;S.ry=0;save();closeSh();$('#wz')?.remove();render();toast('Données importées')}catch(e){toast('Fichier non valide')}})}
-async function restoreDay(k){const d=await tx('kv','readonly',s=>s.get(k));if(d&&confirm('Revenir à la sauvegarde du '+k.slice(4).split('-').reverse().join('/')+' ? Les données actuelles seront remplacées.')){await snapNow();P=JSON.parse(d);await save();closeSh();render();toast('Sauvegarde restaurée')}}
-async function restoreSnap(t){const r=await tx('snap','readonly',s=>s.get(t));if(r&&confirm('Revenir à cet instantané ? Les données actuelles seront remplacées.')){await snapNow();P=JSON.parse(r.d);await save();closeSh();render();toast('Instantané restauré')}}
+async function restoreSnap(t){const r=await tx('snap','readonly',s=>s.get(t));if(r&&confirm('Revenir à cet instantané ? Les données actuelles seront remplacées.')){P=JSON.parse(r.d);await save();closeSh();render();toast('Instantané restauré')}}
 
 /* ===== Interface ===== */
 const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',2600)};
@@ -216,16 +211,11 @@ function render(){
   $('#main').innerHTML={dash:vDash,rec:vRec,set:vSet}[S.tab]();document.querySelector('.pill.on')?.scrollIntoView({inline:'center',block:'nearest'});
 }
 
-function expBanner(){
-  const e=+localStorage.kitExp;if(!P.ops.length)return '';
-  if(e&&Date.now()-e<=7*864e5)return `<button style="width:100%;margin-bottom:12px" onclick="exportJSON().then(render)">☁ Sauvegarder</button>`;
-  return `<div style="border:1px solid #ff9f43;border-radius:12px;padding:12px;margin-bottom:12px"><div style="margin-bottom:8px">${e?'Dernière sauvegarde il y a '+Math.floor((Date.now()-e)/864e5)+' jours.':'Aucune sauvegarde hors du téléphone.'}</div><button class="pri" style="width:100%" onclick="exportJSON().then(render)">Sauvegarder maintenant</button></div>`;
-}
 function vDash(){
   if(!P.accounts.length)return `<div class="empty"><p><b>Bienvenue.</b><br>Commence par créer ton premier compte.<br>Ton budget démarre en ${monthLabel(P.start)} (modifiable dans Paramètres).</p><button class="pri" onclick="accSheet()">Créer un compte</button></div>`;
   ensureFixed(S.ym);if(!accOf(S.acc))S.acc=P.accounts[0].id;
   const canPrev=S.ym>P.start;
-  return `${expBanner()}<div class="mo"><button onclick="goM(-1)" ${canPrev?'':'disabled style="opacity:.3"'} aria-label="Mois précédent">‹</button><b>${monthLabel(S.ym)}</b><button onclick="goM(1)" aria-label="Mois suivant">›</button></div><div class="pills">${pillsHTML()}</div>
+  return `<div class="mo"><button onclick="goM(-1)" ${canPrev?'':'disabled style="opacity:.3"'} aria-label="Mois précédent">‹</button><b>${monthLabel(S.ym)}</b><button onclick="goM(1)" aria-label="Mois suivant">›</button></div><div class="pills">${pillsHTML()}</div>
   ${P.accounts.length>1?`<div class="chips">${P.accounts.map(a=>`<button class="chip ${a.id==S.acc?'pri':''}" onclick="S.acc='${a.id}';render()">${esc(a.name)}</button>`).join('')}</div>`:''}
   <div class="cols">${P.accounts.map(a=>`<section class="col ${a.id==S.acc?'cur':''}">${col(a)}</section>`).join('')}</div>`;
 }
@@ -301,15 +291,15 @@ function lineSheet(aid,k){
   const dot=o=>(o.tid?accOf(o.peer)?.color:P.cats.find(c=>c.id==o.cat)?.col)||'#6b7280';
   openSh(`<div class="sh-h c-${k}"><span>${esc(a.name)} · ${BL[k][0]}</span><span class="hv">${k=='sav'?`Solde des mouvements <b>${fmt(totR)}</b>`:`Solde <b>${fmt(real(a,m))}</b>Prévision <b>${fmt(fore(a,m))}</b>`}</span><button class="x" onclick="closeSh()" aria-label="Fermer">✕</button></div>
   <div class="sh-t"><button class="vio" onclick="lnSheet('${aid}','${k}')">${ADD[k]}</button>${k=='div'||k=='sav'?`<button class="blu" onclick="virSheet('${aid}')">⇄ Virement</button>`:''}</div>
-  <div class="sh-b">${L.map(o=>{const ip=isPaid(o,m),late=!ip&&pm(o)<m,v=ip?o.ramt:o.amt,one=k=='sav';
-    return `<div class="ln" onclick="lnSheet('${aid}','${k}','${o.id}')">${k=='sav'&&!o.tid?'':`<button class="ck ${ip?'on':''}" onclick="event.stopPropagation();tog('${o.id}')" aria-label="Marquer comme réglé">${ip?(o.tid?'⇄':'✓'):''}</button>`}<div class="lm"><div class="l">${esc(o.label||opName(o))}</div><small><i class="dt" style="background:${dot(o)}"></i><span>${esc(opName(o))}${late?` · <span style="color:#ff9f43">reportée de ${monthLabel(pm(o))}</span>`:''}</span></small></div><div class="lr">${one?`<div><small>${SD(o.rdate||o.date)}</small><b class="${v<0?'neg':'pos'}">${fmt(v)}</b></div>`:`<div><small>${ip?SD(o.rdate):'—'}</small><b class="${ip?(v<0?'neg':'pos'):'mu'}">${ip?fmt(o.ramt):'—'}</b></div><div><small>${SD(o.date)}</small><b class="pv">${fmt(o.amt)}</b></div>`}</div><button class="rm" onclick="event.stopPropagation();delRow('${o.id}')" aria-label="Supprimer la ligne">✕</button></div>`}).join('')||'<div class="empty">Aucune ligne ce mois-ci.</div>'}</div>
+  <div class="sh-b">${L.map(o=>{const ip=isPaid(o,m),late=!ip&&pm(o)<m,v=ip?o.ramt:o.amt,one=o.tid||k=='sav';
+    return `<div class="ln" onclick="lnSheet('${aid}','${k}','${o.id}')">${o.tid?'<span class="ic">⇄</span>':k=='sav'?'':`<button class="ck ${ip?'on':''}" onclick="event.stopPropagation();tog('${o.id}')" aria-label="Marquer comme réglé">${ip?'✓':''}</button>`}<div class="lm"><div class="l">${esc(o.label||opName(o))}</div><small><i class="dt" style="background:${dot(o)}"></i><span>${esc(opName(o))}${late?` · <span style="color:#ff9f43">reportée de ${monthLabel(pm(o))}</span>`:''}</span></small></div><div class="lr">${one?`<div><small>${SD(o.rdate||o.date)}</small><b class="${v<0?'neg':'pos'}">${fmt(v)}</b></div>`:`<div><small>${ip?SD(o.rdate):'—'}</small><b class="${ip?(v<0?'neg':'pos'):'mu'}">${ip?fmt(o.ramt):'—'}</b></div><div><small>${SD(o.date)}</small><b class="pv">${fmt(o.amt)}</b></div>`}</div><button class="rm" onclick="event.stopPropagation();delRow('${o.id}')" aria-label="Supprimer la ligne">✕</button></div>`}).join('')||'<div class="empty">Aucune ligne ce mois-ci.</div>'}</div>
   <div class="sh-f"><b>Total</b><span>${k=='sav'?'':`<b class="pv">${fmt(totP)}</b>`}<b class="${totR<0?'neg':'pos'}">${fmt(totR)}</b></span></div>`,'flush');
 }
-function tog(id){const o=P.ops.find(x=>x.id==id),on=!o.paid;(o.tid?P.ops.filter(x=>x.tid==o.tid):[o]).forEach(x=>{x.paid=on;x.ramt=on?x.amt:0;x.rdate=on?(S.ym==nowYM()?today():S.ym+'-'+x.date.slice(8)):''});save();render();lineSheet(window._la,window._lk)}
+function tog(id){const o=P.ops.find(x=>x.id==id);if(o.paid){o.paid=false;o.ramt=0;o.rdate=''}else{o.paid=true;o.ramt=o.amt;o.rdate=S.ym==nowYM()?new Date().toISOString().slice(0,10):S.ym+'-'+o.date.slice(8)}save();render();lineSheet(window._la,window._lk)}
 function lnSheet(aid,k,id){
   const a=accOf(aid),o=id?P.ops.find(x=>x.id==id):null;
-  if(o?.tid)return virEdit(aid,k,o);
-  const cats=P.cats.filter(c=>c.acc==aid&&c.blk==k),d=o?o.date:(S.ym==nowYM()?today():S.ym+'-01');
+  if(o?.tid){if(confirm('Supprimer ce virement (les deux côtés) ?')){P.ops=P.ops.filter(x=>x.tid!=o.tid);save();render();lineSheet(aid,k)}return}
+  const cats=P.cats.filter(c=>c.acc==aid&&c.blk==k),d=o?o.date:(S.ym==nowYM()?new Date().toISOString().slice(0,10):S.ym+'-01');
   window._t=o?(o.amt<0?'d':'c'):'d';window._ln=[aid,k,id||''];
   openSh(`<h2 class="mt">${o?'Modifier — ':''}${{in:'Entrée',fix:'Dépense fixe',div:'Dépense',sav:'Mouvement'}[k]} — ${esc(a.name)}</h2>
   ${k=='sav'?`<div class="seg" id="tp"><button data-t="c" class="${window._t=='c'?'on':''}" onclick="setT('c')">Dépôt</button><button data-t="d" class="${window._t=='d'?'on':''}" onclick="setT('d')">Retrait</button></div>`:''}
@@ -358,7 +348,7 @@ function delLn(id){const o=P.ops.find(x=>x.id==id);
   P.ops=P.ops.filter(x=>x.id!=id);save();render();lineSheet(window._ln[0],window._ln[1])}
 function virSheet(aid){
   const a=accOf(aid),others=P.accounts.filter(x=>x.id!=aid);if(!others.length)return toast('Crée un second compte pour faire un virement');
-  window._va=aid;const d=S.ym==nowYM()?today():S.ym+'-01';
+  window._va=aid;const d=S.ym==nowYM()?new Date().toISOString().slice(0,10):S.ym+'-01';
   openSh(`<h2 class="mt">Virement — ${esc(a.name)}</h2><label>Vers le compte</label><select id="v_to" onchange="virCur()">${others.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select><label>Montant débité (${curOf(a)})</label><input id="f_a" type="number" inputmode="decimal" step="0.01" oninput="virCalc()">
   <div id="v_x" style="display:none"><div class="g2"><div><label id="v_rl">Taux</label><input id="v_rt" type="number" inputmode="decimal" step="0.0001" oninput="virCalc('r')"></div><div><label id="v_xl">Montant reçu</label><input id="v_a2" type="number" inputmode="decimal" step="0.01" oninput="virCalc('x')"></div></div>
   <div class="row"><button type="button" onclick="virRate()">Taux du jour (BCE)</button><a class="lk2" href="https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.fr.html" target="_blank" rel="noopener">Taux officiels ↗</a></div>
@@ -381,23 +371,8 @@ async function virRate(){
   for(const u of ['https://api.frankfurter.dev/v2/rate/'+f+'/'+t,'https://api.frankfurter.app/latest?from='+f+'&to='+t]){
     try{const d=await (await fetch(u)).json();r=d.rate!==undefined?d.rate:d.rates&&d.rates[t];if(r>0)break}catch(e){}}
   if(!(r>0))return toast('Taux indisponible (hors ligne ?). Saisis-le à la main ou ouvre « Taux officiels ».');
-  P.rates=P.rates||{};P.rates[f+t]={r:+r,d:today()};save();
+  P.rates=P.rates||{};P.rates[f+t]={r:+r,d:new Date().toISOString().slice(0,10)};save();
   window._vl='r';$('#v_rt').value=(+r).toFixed(4);virCalc('r');toast('Taux BCE du jour : 1 '+f+' = '+(+r).toFixed(4)+' '+t);
-}
-function virEdit(aid,k,o){
-  const s=P.ops.filter(x=>x.tid==o.tid),out=s.find(x=>x.amt<0),inn=s.find(x=>x.amt>0),A=accOf(out.acc),B=accOf(inn.acc),two=curOf(A)!=curOf(B);
-  window._ve=[aid,k,o.tid];
-  openSh(`<h2 class="mt">Modifier — Virement ${esc(A.name)} → ${esc(B.name)}</h2>
-  <label>Désignation</label><input id="e_l" value="${esc(o.label||'')}">
-  <div class="g2"><div><label>Montant${two?' envoyé ('+curOf(A)+')':''}</label><input id="e_a" type="number" inputmode="decimal" step="0.01" value="${Math.abs(out.amt)}"></div><div><label>Date</label><input id="e_d" type="date" value="${o.rdate||o.date}"></div></div>
-  ${two?`<label>Montant reçu (${curOf(B)})</label><input id="e_a2" type="number" inputmode="decimal" step="0.01" value="${inn.amt}">`:''}
-  <div class="row" style="margin-top:16px"><button class="dng" onclick="delRow('${o.id}')">Supprimer</button><button style="flex:1" onclick="lineSheet('${aid}','${k}')">Annuler</button><button class="vio" style="flex:1" onclick="saveVirEdit()">Enregistrer</button></div>`);
-}
-function saveVirEdit(){
-  const[aid,k,tid]=window._ve,v=parseFloat($('#e_a').value),d=$('#e_d').value,v2=$('#e_a2')?parseFloat($('#e_a2').value):v,l=$('#e_l').value.trim();
-  if(!(v>0)||!(v2>0)||!d)return toast('Montant et date obligatoires');if(mOf(d)<P.start)return toast('Date antérieure au début du budget');
-  P.ops.filter(x=>x.tid==tid).forEach(x=>{x.label=l;x.amt=x.amt<0?-v:v2;x.date=d;x.ramt=x.paid?x.amt:0;x.rdate=x.paid?d:''});
-  save();render();lineSheet(aid,k);
 }
 function saveVir(){
   const aid=window._va,v=parseFloat($('#f_a').value),d=$('#f_d').value,to=$('#v_to').value;
@@ -410,7 +385,7 @@ function saveVir(){
 
 /* Paramètres */
 function vSet(){
-  const exp=+localStorage.kitExp,old=!exp||Date.now()-exp>7*864e5;
+  const exp=+localStorage.kitExp,old=!exp||Date.now()-exp>30*864e5;
   return `<h2>Comptes</h2>${P.accounts.map(a=>`<div class="item" onclick="accSheet('${a.id}')"><span class="d" style="background:${a.color}"></span><div class="g">${esc(a.name)}<br><small style="color:var(--mu)">${a.type=='epargne'?'Épargne':'Courant'} · ${a.cur||P.cur} · solde initial ${fmtC(a.init,a.cur||P.cur)}</small></div><button class="mv" onclick="event.stopPropagation();moveAcc('${a.id}',-1)" aria-label="Monter">↑</button><button class="mv" onclick="event.stopPropagation();moveAcc('${a.id}',1)" aria-label="Descendre">↓</button></div>`).join('')||'<small style="color:var(--mu)">Aucun compte.</small>'}
   <button style="width:100%;margin-top:6px" onclick="accSheet()">+ Ajouter un compte</button>${P.accounts.length>1?`<button style="width:100%;margin-top:6px" onclick="autoOrder()">Ordre conseillé : courants par devise, puis épargnes</button>`:''}
   ${P.accounts.length?`<h2>Catégories</h2>${P.accounts.map(a=>`<div class="item" onclick="catSheet('${a.id}')"><span class="d" style="background:${a.color}"></span><div class="g">${esc(a.name)}<br><small style="color:var(--mu)">${P.cats.filter(c=>c.acc==a.id).length} catégorie(s)</small></div>›</div>`).join('')}<small style="color:var(--mu)">Les virements entre comptes créent seuls « Vir. vers… » et « Vir. de… ».</small>`:''}
@@ -418,7 +393,7 @@ function vSet(){
   <div class="row"><button style="flex:1" onclick="togMode()">${mode()=='pc'?'Passer en mode téléphone':'Passer en mode PC'}</button></div>
   <label class="chk" style="margin-top:14px"><input type="checkbox" ${P.foyer?'checked':''} onchange="P.foyer=this.checked;save();render()"> Vue « Foyer » dans le récap (couple, famille : comptes cumulés)</label>
   <h2>Sauvegarde</h2>${old?`<div class="item" style="border-left:4px solid var(--ko)">${exp?'Dernier export il y a plus de 30 jours.':'Aucun export fait pour l\'instant.'} Fais-en un.</div>`:''}
-  <div class="row"><button class="pri" style="flex:1" onclick="exportJSON()">Exporter / partager</button><button style="flex:1" onclick="openSh('<h2 style=margin-top:0>Importer</h2><input type=file accept=.json,.txt onchange=importJSON(this)>')">Importer</button></div>
+  <div class="row"><button class="pri" style="flex:1" onclick="exportJSON()">Exporter / partager</button><button style="flex:1" onclick="openSh('<h2 style=margin-top:0>Importer</h2><input type=file accept=.json onchange=importJSON(this)>')">Importer</button></div>
   <button style="width:100%" onclick="snapSheet()">Instantanés automatiques</button>
   <small style="display:block;color:var(--mu);margin-top:6px">Les instantanés restent dans ce navigateur : ils ne protègent pas d'un effacement des données du site. L'export, si.</small>
   <h2>Verrouillage</h2>${localStorage.kitPin?'<div class="row"><button style="flex:1" onclick="setPin()">Changer le code</button><button class="dng" style="flex:1" onclick="offPin()">Désactiver</button></div><small style="display:block;color:var(--mu)">Le code est demandé à l\'ouverture et après une minute d\'absence. Il reste sur cet appareil.</small>':'<button style="width:100%" onclick="setPin()">Activer un code PIN</button><small style="display:block;color:var(--mu);margin-top:6px">Facultatif. Le code reste sur cet appareil, personne ne peut le retrouver : s\'il est oublié, il faut réimporter une sauvegarde.</small>'}
@@ -534,7 +509,7 @@ function impSet(i,s){
     g.cat=c.id;impPreview();return}
   g.cat=s.value;
 }
-async function snapNow(){lastSnap=Date.now();const d=JSON.stringify(P);try{await tx('snap','readwrite',s=>s.put({t:lastSnap,d}))}catch(e){}}
+async function snapNow(){lastSnap=Date.now();try{await tx('snap','readwrite',s=>s.put({t:lastSnap,d:JSON.stringify(P)}))}catch(e){}}
 async function impGo(){
   const{aid,L}=IMP,A=accOf(aid),gi={};let n=0,m=0,skip=0;await snapNow();
   IMP.GL.forEach(g=>g.L.forEach(l=>gi[l.bk]=g));
@@ -583,7 +558,7 @@ function wizard(n){
     <div class="row" style="margin-top:20px"><button style="flex:1" onclick="wizard(2)">Retour</button><button class="vio" style="flex:2" onclick="wzNext(3)">Continuer</button></div>`;
   if(n==4)b=`<h2 class="mt">Tout est prêt</h2><p style="color:var(--mu);margin:0 0 8px">${W.acc.length} compte(s), à partir de ${monthLabel(W.start)}. Pense à exporter ton budget de temps en temps (Paramètres › Sauvegarde) : c'est ta seule copie.</p>
     <button class="vio" style="width:100%" onclick="wzDone()">Commencer</button>
-    <label>Ou reprendre un budget exporté</label><input type="file" accept=".json,.txt,application/json,text/plain" onchange="importJSON(this)">
+    <label>Ou reprendre un budget exporté</label><input type="file" accept=".json,application/json" onchange="importJSON(this)">
     <div class="row" style="margin-top:20px"><button style="flex:1" onclick="wizard(${hasC?3:2})">Retour</button></div>`;
   el.innerHTML=`<div class="wzc"><div class="dots">${[1,2,3,4].map(i=>`<i class="${i<=n?'on':''}"></i>`).join('')}</div>${b}${n<4?`<button class="lnk" onclick="wzSkip()">Passer l'assistant</button>`:''}</div>`;
 }
@@ -668,8 +643,7 @@ function renCat(c,id){const x=P.cats.find(k=>k.id==c),n=prompt('Nouveau nom',x.n
 function delCat(c,id){const n=P.ops.filter(o=>o.cat==c).length;if(!confirm(n?`${n} opération(s) passeront « Sans catégorie ». Supprimer ?`:'Supprimer cette catégorie ?'))return;P.ops.forEach(o=>{if(o.cat==c)o.cat=''});P.cats=P.cats.filter(k=>k.id!=c);save();catSheet(id);render()}
 async function snapSheet(){
   const ks=(await tx('snap','readonly',s=>s.getAllKeys())).sort((a,b)=>b-a);
-  const days=(await tx('kv','readonly',s=>s.getAllKeys())).filter(k=>k.startsWith('day:')).sort().reverse();
-  openSh(`<h2 style="margin-top:0">Sauvegardes journalières (15 jours)</h2>${days.map(k=>`<div class="item"><div class="g">${k.slice(4).split('-').reverse().join('/')}</div><button onclick="restoreDay('${k}')">Restaurer</button></div>`).join('')||'<small style="color:var(--mu)">Aucune pour l\'instant.</small>'}<h2>Instantanés (10 derniers)</h2>${ks.map(k=>`<div class="item"><div class="g">${new Date(k).toLocaleString('fr-FR')}</div><button onclick="restoreSnap(${k})">Restaurer</button></div>`).join('')||'<small style="color:var(--mu)">Aucun pour l\'instant : le premier est pris à la prochaine modification.</small>'}`);
+  openSh(`<h2 style="margin-top:0">Instantanés (10 derniers)</h2>${ks.map(k=>`<div class="item"><div class="g">${new Date(k).toLocaleString('fr-FR')}</div><button onclick="restoreSnap(${k})">Restaurer</button></div>`).join('')||'<small style="color:var(--mu)">Aucun pour l\'instant : le premier est pris à la prochaine modification.</small>'}`);
 }
 async function resetAll(){
   if(P.ops.length&&confirm('Exporter une sauvegarde avant de repartir de zéro ?'))await exportJSON();
@@ -679,5 +653,5 @@ async function resetAll(){
 
 if(/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform=='MacIntel'&&navigator.maxTouchPoints>1))document.documentElement.classList.add('ios');
 function boot(){if(S.ym<P.start)S.ym=P.start;render();if(!P.accounts.length&&!P.setupDone)wizard(1)}
-load().then(()=>{if(localStorage.kitPin)showLock();boot();if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})}).catch(e=>{console.error(e);document.body.innerHTML='<p style="padding:24px">Lecture du budget impossible. Ferme puis rouvre l\u2019application. Ne la supprime pas : ce message n\u2019efface pas tes données.</p>'});
+load().then(()=>{if(localStorage.kitPin)showLock();boot();if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})});
 </script></body></html>
